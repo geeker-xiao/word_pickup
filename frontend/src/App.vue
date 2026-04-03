@@ -28,13 +28,20 @@
           <el-table-column label="状态" width="100">
             <template #default="scope">
               <el-tag :type="scope.row.is_active === 1 ? 'success' : 'info'">
-                {{ scope.row.is_active === 1 ? '激活' : '停用' }}
+                {{ scope.row.is_active === 1 ? '启用中' : '禁用' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="300" fixed="right">
+          <el-table-column label="操作" width="350" fixed="right">
             <template #default="scope">
               <el-button size="small" @click="runTask(scope.row)">运行</el-button>
+              <el-button 
+                size="small" 
+                :type="scope.row.is_active === 1 ? 'warning' : 'success'"
+                @click="toggleTaskStatus(scope.row)"
+              >
+                {{ scope.row.is_active === 1 ? '暂停' : '启动' }}
+              </el-button>
               <el-button size="small" @click="openEditDialog(scope.row)">编辑</el-button>
               <el-button size="small" @click="viewLogs(scope.row)">日志</el-button>
               <el-button size="small" type="danger" @click="deleteTask(scope.row)">删除</el-button>
@@ -242,9 +249,23 @@ const submitForm = async () => {
 const runTask = async (row) => {
   try {
     await runTaskNow(row.id)
-    ElMessage.success('任务已加入执行队列')
+    ElMessage.success('任务已加入后台执行队列')
   } catch (error) {
     ElMessage.error('执行任务失败：' + error.message)
+  }
+}
+
+// 切换任务状态（启用/禁用）
+const toggleTaskStatus = async (row) => {
+  const newStatus = row.is_active === 1 ? 0 : 1
+  const actionText = newStatus === 1 ? '启动' : '暂停'
+  
+  try {
+    await updateTask(row.id, { is_active: newStatus })
+    ElMessage.success(`任务已${actionText}`)
+    loadTasks()
+  } catch (error) {
+    ElMessage.error('操作失败：' + error.message)
   }
 }
 

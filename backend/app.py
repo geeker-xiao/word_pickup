@@ -12,6 +12,8 @@ import importlib
 import logging
 import traceback
 import json
+from concurrent.futures import ThreadPoolExecutor
+import threading
 
 # 配置日志
 logging.basicConfig(
@@ -40,6 +42,10 @@ Base = declarative_base()
 
 # APScheduler 初始化
 scheduler = BackgroundScheduler()
+
+# 创建独立的线程池用于执行任务，确保不影响主进程
+# max_workers 设置为 CPU 核心数 * 5，可根据实际情况调整
+executor = ThreadPoolExecutor(max_workers=10, thread_name_prefix='task_executor')
 
 
 # ==================== 数据模型 ====================
@@ -193,6 +199,15 @@ def run_scheduled_task(task_id: int, task_name: str, module_path: str, app_param
     finally:
         db.close()
 
+
+def run_task_in_background(task_id: int, task_name: str, module_path: str, app_param: str):
+    """
+    在后台线程池中执行任务，确保不影响主进程
+    """
+    logger.info(f"提交任务到后台线程池：{task_name} (ID: {task_id})")
+    # 使用线程池异步执行任务
+    future = executor.submit(run_scheduled_task, task_id, task_name, module_path, app_param)
+    return future
 
 # ==================== API 接口 ====================
 
@@ -357,26 +372,22 @@ def delete_task(task_id):
 
 @app.route('/api/tasks/<int:task_id>/run', methods=['POST'])
 def run_task_now(task_id):
-    """立即执行任务"""
+    """立即执行任务（使用后台线程池，不影响主进程）"""
     db = get_db_session()
     try:
         task = db.query(ScheduledTask).filter(ScheduledTask.id == task_id).first()
         if not task:
             return jsonify({'code': 404, 'message': '任务不存在'}), 404
-        
-        # 在后台线程中执行
-        scheduler.add_job(
-            run_scheduled_task,
-            trigger='date',
-            args=[task.id, task.task_name, task.module_path, task.app_param or ''],
-            id=f"run_now_{task_id}_{datetime.now().timestamp()}"
-        )
-        
-        return jsonify({'code': 200, 'message': '任务已加入执行队列'})
+
+        # 使用后台线程池执行任务，不影响主进程
+        run_task_in_background(task.id, task.task_name, task.module_path, task.app_param or '')
+
+        return jsonify({'code': 200, 'message': '任务已加入后台执行队列'})
     except Exception as e:
-        return jsonify({'code': 500, 'message': f'执行任务失败: {str(e)}'}), 500
+        return jsonify({'code': 500, 'message': f'执行任务失败：{str(e)}'}), 500
     finally:
         db.close()
+
 
 
 @app.route('/api/logs', methods=['GET'])
