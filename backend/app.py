@@ -198,10 +198,17 @@ def run_scheduled_task(task_id: int, task_name: str, module_path: str, app_param
 
 @app.route('/api/tasks', methods=['GET'])
 def get_tasks():
-    """获取所有任务列表"""
+    """获取所有任务列表（支持分页）"""
+    page = int(request.args.get('page', 1))
+    page_size = int(request.args.get('page_size', 20))
+    
     db = get_db_session()
     try:
-        tasks = db.query(ScheduledTask).order_by(ScheduledTask.created_at.desc()).all()
+        query = db.query(ScheduledTask).order_by(ScheduledTask.created_at.desc())
+        
+        total = query.count()
+        tasks = query.offset((page - 1) * page_size).limit(page_size).all()
+        
         task_list = []
         for task in tasks:
             task_list.append({
@@ -216,7 +223,17 @@ def get_tasks():
                 'created_at': task.created_at.isoformat() if task.created_at else None,
                 'updated_at': task.updated_at.isoformat() if task.updated_at else None
             })
-        return jsonify({'code': 200, 'data': task_list, 'message': 'success'})
+        
+        return jsonify({
+            'code': 200,
+            'data': {
+                'list': task_list,
+                'total': total,
+                'page': page,
+                'page_size': page_size
+            },
+            'message': 'success'
+        })
     finally:
         db.close()
 

@@ -1,10 +1,11 @@
 import request from '@/utils/request'
 
-// 获取任务列表
-export function getTasks() {
+// 获取任务列表（支持分页）
+export function getTasks(page = 1, pageSize = 20) {
   return request({
     url: '/tasks',
-    method: 'get'
+    method: 'get',
+    params: { page, page_size: pageSize }
   })
 }
 

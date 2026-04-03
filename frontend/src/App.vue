@@ -41,6 +41,15 @@
             </template>
           </el-table-column>
         </el-table>
+        <div class="pagination">
+          <el-pagination
+            v-model:current-page="taskPage"
+            v-model:page-size="taskPageSize"
+            :total="taskTotal"
+            @current-change="loadTasks"
+            layout="prev, pager, next"
+          />
+        </div>
       </el-card>
 
       <!-- 日志面板 -->
@@ -129,10 +138,13 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getTasks, createTask, updateTask, deleteTask, runTaskNow, getTaskLogs } from '@/api/task'
+import { getTasks, createTask, updateTask, deleteTask as deleteTaskApi, runTaskNow, getTaskLogs } from '@/api/task'
 
 // 任务列表
 const taskList = ref([])
+const taskPage = ref(1)
+const taskPageSize = ref(20)
+const taskTotal = ref(0)
 
 // 日志相关
 const showLogs = ref(false)
@@ -161,9 +173,10 @@ const formData = reactive({
 // 加载任务列表
 const loadTasks = async () => {
   try {
-    const res = await getTasks()
+    const res = await getTasks(taskPage.value, taskPageSize.value)
     if (res.code === 200) {
-      taskList.value = res.data || []
+      taskList.value = res.data.list || []
+      taskTotal.value = res.data.total || 0
     }
   } catch (error) {
     ElMessage.error('加载任务列表失败：' + error.message)
@@ -218,6 +231,7 @@ const submitForm = async () => {
       ElMessage.success('任务创建成功')
     }
     dialogVisible.value = false
+    taskPage.value = 1
     loadTasks()
   } catch (error) {
     ElMessage.error((isEdit.value ? '更新' : '创建') + '任务失败：' + error.message)
@@ -234,11 +248,12 @@ const runTask = async (row) => {
   }
 }
 
-// 删除任务
+// 删除任务确认
 const deleteTaskConfirm = async (row) => {
   try {
-    await deleteTask(row.id)
+    await deleteTaskApi(row.id)
     ElMessage.success('任务删除成功')
+    taskPage.value = 1
     loadTasks()
   } catch (error) {
     ElMessage.error('删除任务失败：' + error.message)
